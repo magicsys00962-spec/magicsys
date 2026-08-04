@@ -4,6 +4,7 @@ import { ArrowRight, Printer, RotateCcw, Download, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useAuthStore, hasPermission } from '../../stores/authStore';
 import type { Invoice, InvoiceItem } from '../../types';
+import { getUnitLabel } from '../../stores/cartStore';
 import clsx from 'clsx';
 import toast from 'react-hot-toast';
 
@@ -58,13 +59,13 @@ const InvoiceDetailPage: React.FC = () => {
 
       const { data: itemsData } = await supabase
         .from('invoice_items')
-        .select('*')
+        .select('*, product:products(sku_code, unit, dimension_length, dimension_width, dimension_thickness)')
         .eq('invoice_id', invoiceId);
-      setItems(itemsData || []);
+      setItems((itemsData || []) as InvoiceItem[]);
 
       const { data: returnsData } = await supabase
         .from('invoice_returns')
-        .select('*, employee:users(name)')
+        .select('*, employee:users(name), return_items:invoice_return_items(*)')
         .eq('invoice_id', invoiceId)
         .order('created_at', { ascending: false });
       setExistingReturns(returnsData || []);
@@ -188,16 +189,32 @@ const InvoiceDetailPage: React.FC = () => {
       {existingReturns.length > 0 && (
         <div className="mb-6 bg-white rounded-xl shadow-card p-6 no-print">
           <h3 className="font-semibold text-red-700 mb-3">سجل المرتجعات:</h3>
-          <div className="space-y-2">
+          <div className="space-y-3">
             {existingReturns.map((ret) => (
-              <div key={ret.id} className="flex items-center justify-between bg-red-50 px-4 py-2 rounded-lg text-sm">
-                <div>
-                  <span className="font-medium">{new Date(ret.created_at).toLocaleDateString('ar')}</span>
-                  <span className="mx-2 text-gray-400">|</span>
-                  <span className="text-gray-600">{ret.employee?.name}</span>
-                  {ret.notes && <span className="mx-2 text-gray-500">({ret.notes})</span>}
+              <div key={ret.id} className="bg-red-50 px-4 py-3 rounded-lg text-sm">
+                <div className="flex items-center justify-between mb-2">
+                  <div>
+                    <span className="font-medium">{new Date(ret.created_at).toLocaleDateString('ar')}</span>
+                    <span className="mx-2 text-gray-400">|</span>
+                    <span className="text-gray-600">{ret.employee?.name}</span>
+                  </div>
+                  <span className="font-bold text-red-600">-{Number(ret.total_return_amount).toFixed(3)} د.أ</span>
                 </div>
-                <span className="font-bold text-red-600">-{Number(ret.total_return_amount).toFixed(3)} د.أ</span>
+                <div className="text-xs text-gray-600">
+                  <span className="text-gray-500">الفاتورة المرتجع منها: </span>
+                  <span className="font-medium text-gray-800">{invoice.invoice_number}</span>
+                </div>
+                {ret.return_items && ret.return_items.length > 0 && (
+                  <div className="mt-2 space-y-1">
+                    {ret.return_items.map((ri: any) => (
+                      <div key={ri.id} className="flex justify-between text-xs text-gray-700">
+                        <span>{ri.product_name} × {ri.quantity_returned}</span>
+                        <span className="text-red-600">-{Number(ri.return_amount).toFixed(3)} د.أ</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {ret.notes && <p className="mt-2 text-xs text-gray-500">ملاحظات: {ret.notes}</p>}
               </div>
             ))}
           </div>
@@ -221,7 +238,7 @@ const InvoiceDetailPage: React.FC = () => {
             {/* Center - Logo */}
             <div className="invoice-header-center">
               <div className="invoice-logo-box">
-                <img src="/image.png" alt="Logo" className="invoice-logo-img" />
+                <img src="/cllean_logo.png" alt="Logo" className="invoice-logo-img" />
               </div>
             </div>
 
@@ -257,26 +274,37 @@ const InvoiceDetailPage: React.FC = () => {
                 <th>الكود</th>
                 <th>الكمية</th>
                 <th>الوحدة</th>
+                <th>القياس</th>
                 <th>سعر الحبة</th>
                 <th>الخصم</th>
                 <th>السعر الإجمالي</th>
               </tr>
             </thead>
             <tbody>
-              {items.map((item) => (
+              {items.map((item) => {
+                const p = (item as any).product;
+                const sizeParts: string[] = [];
+                if (p?.dimension_length) sizeParts.push(`${p.dimension_length}`);
+                if (p?.dimension_width) sizeParts.push(`${p.dimension_width}`);
+                if (p?.dimension_thickness) sizeParts.push(`${p.dimension_thickness}`);
+                const sizeStr = sizeParts.length > 0 ? sizeParts.join(' × ') : '-';
+                return (
                 <tr key={item.id}>
                   <td className="item-name">{item.product_name}{item.color_name ? ` (${item.color_name})` : ''}</td>
-                  <td>{item.product_id?.slice(0, 6) || '-'}</td>
+                  <td>{p?.sku_code || '-'}</td>
                   <td>{item.quantity}</td>
-                  <td>حبة</td>
+                  <td>{p?.unit ? getUnitLabel(p.unit) : 'حبة'}</td>
+                  <td>{sizeStr}</td>
                   <td>{Number(item.unit_price).toFixed(3)}</td>
                   <td>{Number(item.discount_amount) > 0 ? Number(item.discount_amount).toFixed(3) : '-'}</td>
                   <td className="item-total">{Number(item.subtotal).toFixed(3)}</td>
                 </tr>
-              ))}
+                );
+              })}
               {Array.from({ length: emptyRowsCount }).map((_, idx) => (
                 <tr key={`empty-${idx}`} className="empty-row">
                   <td>&nbsp;</td>
+                  <td></td>
                   <td></td>
                   <td></td>
                   <td></td>
@@ -293,6 +321,9 @@ const InvoiceDetailPage: React.FC = () => {
             <div className="invoice-notes-box">
               <span className="invoice-notes-label">ملاحظات:</span>
               <p className="invoice-notes-text">{invoice.notes || ''}</p>
+              {settings.invoice_notes && (
+                <p className="invoice-notes-text">{settings.invoice_notes}</p>
+              )}
               {invoice.status === 'CREDIT' && invoice.credit_due_date && (
                 <p className="invoice-notes-text">تاريخ الاستحقاق: {new Date(invoice.credit_due_date).toLocaleDateString('ar')}</p>
               )}
