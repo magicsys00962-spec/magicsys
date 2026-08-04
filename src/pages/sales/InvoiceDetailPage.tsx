@@ -283,17 +283,22 @@ const InvoiceDetailPage: React.FC = () => {
             <tbody>
               {items.map((item) => {
                 const p = (item as any).product;
-                const sizeParts: string[] = [];
-                if (p?.dimension_length) sizeParts.push(`${p.dimension_length}`);
-                if (p?.dimension_width) sizeParts.push(`${p.dimension_width}`);
-                if (p?.dimension_thickness) sizeParts.push(`${p.dimension_thickness}`);
-                const sizeStr = sizeParts.length > 0 ? sizeParts.join(' × ') : '-';
+                const skuCode = (item as any).sku_code || p?.sku_code || '-';
+                const unitVal = (item as any).unit || p?.unit;
+                const unitLabel = unitVal ? getUnitLabel(unitVal) : 'حبة';
+                const sizeStr = (item as any).size || (() => {
+                  const sp: string[] = [];
+                  if (p?.dimension_length) sp.push(`${p.dimension_length}`);
+                  if (p?.dimension_width) sp.push(`${p.dimension_width}`);
+                  if (p?.dimension_thickness) sp.push(`${p.dimension_thickness}`);
+                  return sp.length > 0 ? sp.join(' × ') : '-';
+                })();
                 return (
                 <tr key={item.id}>
                   <td className="item-name">{item.product_name}{item.color_name ? ` (${item.color_name})` : ''}</td>
-                  <td>{p?.sku_code || '-'}</td>
+                  <td>{skuCode}</td>
                   <td>{item.quantity}</td>
-                  <td>{p?.unit ? getUnitLabel(p.unit) : 'حبة'}</td>
+                  <td>{unitLabel}</td>
                   <td>{sizeStr}</td>
                   <td>{Number(item.unit_price).toFixed(3)}</td>
                   <td>{Number(item.discount_amount) > 0 ? Number(item.discount_amount).toFixed(3) : '-'}</td>

@@ -141,6 +141,9 @@ export interface InvoiceItem {
   discount_amount: number;
   discount_note: string | null;
   subtotal: number;
+  sku_code: string | null;
+  unit: string | null;
+  size: string | null;
 }
 
 export interface Project {

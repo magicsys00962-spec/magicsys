@@ -302,17 +302,26 @@ const NewInvoicePage: React.FC = () => {
       if (invoiceError) throw invoiceError;
 
       // Create invoice items and update stock
-      const invoiceItems = items.map((item) => ({
-        invoice_id: invoiceData.id,
-        product_id: item.product.id,
-        product_name: item.product.name,
-        color_name: item.product.color_name,
-        quantity: item.quantity,
-        unit_price: item.applied_price,
-        discount_amount: item.discount,
-        discount_note: item.discount_note || null,
-        subtotal: (item.applied_price - item.discount) * item.quantity,
-      }));
+      const invoiceItems = items.map((item) => {
+        const sp: string[] = [];
+        if (item.product.dimension_length) sp.push(`${item.product.dimension_length}`);
+        if (item.product.dimension_width) sp.push(`${item.product.dimension_width}`);
+        if (item.product.dimension_thickness) sp.push(`${item.product.dimension_thickness}`);
+        return {
+          invoice_id: invoiceData.id,
+          product_id: item.product.id,
+          product_name: item.product.name,
+          color_name: item.product.color_name,
+          quantity: item.quantity,
+          unit_price: item.applied_price,
+          discount_amount: item.discount,
+          discount_note: item.discount_note || null,
+          subtotal: (item.applied_price - item.discount) * item.quantity,
+          sku_code: item.product.sku_code,
+          unit: item.product.unit,
+          size: sp.length > 0 ? sp.join(' × ') : null,
+        };
+      });
 
       const { error: itemsError } = await supabase
         .from('invoice_items')
