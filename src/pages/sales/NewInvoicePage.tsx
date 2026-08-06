@@ -15,6 +15,7 @@ import {
   X,
   Loader,
   Tag,
+  Lock,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useAuthStore } from '../../stores/authStore';
@@ -59,6 +60,11 @@ const NewInvoicePage: React.FC = () => {
   const [savedInvoiceId, setSavedInvoiceId] = useState<string | null>(null);
   const [craftsmanPrices, setCraftsmanPrices] = useState<Record<string, number>>({});
   const [invoiceDiscount, setInvoiceDiscount] = useState(0);
+  const [wholesaleUnlocked, setWholesaleUnlocked] = useState(false);
+  const [showWholesalePassword, setShowWholesalePassword] = useState(false);
+  const [wholesalePasswordInput, setWholesalePasswordInput] = useState('');
+  const [wholesaleActualPassword, setWholesaleActualPassword] = useState('');
+  const [passwordVerifying, setPasswordVerifying] = useState(false);
 
   const totals = getTotals();
 
@@ -69,6 +75,14 @@ const NewInvoicePage: React.FC = () => {
   const fetchData = async () => {
     setLoading(true);
     try {
+      // Fetch wholesale password
+      const { data: wpData } = await supabase
+        .from('system_settings')
+        .select('setting_value')
+        .eq('setting_key', 'wholesale_password')
+        .single();
+      setWholesaleActualPassword(wpData?.setting_value || '');
+
       // Fetch warehouses
       const { data: whData } = await supabase
         .from('warehouses')
@@ -493,9 +507,9 @@ const NewInvoicePage: React.FC = () => {
                         {/* Price type selector */}
                         <div className="mt-2 flex items-center gap-2 flex-wrap">
                           {[
-                            { type: 'retail' as const, label: 'مفرق', price: item.product.retail_price },
-                            ...(item.product.wholesale_price ? [{ type: 'wholesale' as const, label: 'جملة', price: item.product.wholesale_price }] : []),
-                            ...(item.product.craftsman_price ? [{ type: 'craftsman' as const, label: 'صنايعي', price: item.product.craftsman_price }] : []),
+                            { type: 'retail' as const, label: 'م', price: item.product.retail_price },
+                            ...(item.product.craftsman_price ? [{ type: 'craftsman' as const, label: 'ص', price: item.product.craftsman_price }] : []),
+                            ...(wholesaleUnlocked && item.product.wholesale_price ? [{ type: 'wholesale' as const, label: 'جملة', price: item.product.wholesale_price }] : []),
                           ].map((opt) => (
                             <button
                               key={opt.type}
@@ -692,6 +706,42 @@ const NewInvoicePage: React.FC = () => {
             )}
           </div>
 
+          {/* Wholesale unlock */}
+          <div className="bg-white rounded-xl shadow-card p-4">
+            <h3 className="font-semibold text-gray-800 mb-3 flex items-center gap-2">
+              <Lock size={18} />
+              بيع الجملة
+            </h3>
+            {wholesaleUnlocked ? (
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-green-600 font-medium">الجملة مفعّلة - يمكن تطبيق سعر الجملة على المنتجات</span>
+                <button
+                  onClick={() => {
+                    setWholesaleUnlocked(false);
+                    useCartStore.setState((state) => ({
+                      items: state.items.map((i) =>
+                        i.price_type === 'wholesale'
+                          ? { ...i, applied_price: Math.max(i.product.retail_price, i.product.minimum_price), price_type: 'retail' as const, discount: 0 }
+                          : i
+                      ),
+                    }));
+                  }}
+                  className="text-sm text-red-500 hover:text-red-600 font-medium"
+                >
+                  إيقاف
+                </button>
+              </div>
+            ) : (
+              <button
+                onClick={() => setShowWholesalePassword(true)}
+                className="w-full py-2.5 border border-gold-200 text-gold-700 hover:bg-gold-50 rounded-lg font-medium transition-colors flex items-center justify-center gap-2"
+              >
+                <Lock size={16} />
+                تفعيل بيع الجملة
+              </button>
+            )}
+          </div>
+
           {/* Invoice type */}
           <div className="bg-white rounded-xl shadow-card p-4">
             <h3 className="font-semibold text-gray-800 mb-3">نوع الفاتورة</h3>
@@ -795,6 +845,78 @@ const NewInvoicePage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Wholesale Password Modal */}
+      {showWholesalePassword && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl shadow-xl p-6 w-full max-w-md">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-bold">تفعيل بيع الجملة</h3>
+              <button
+                onClick={() => {
+                  setShowWholesalePassword(false);
+                  setWholesalePasswordInput('');
+                }}
+                className="p-2 hover:bg-gray-100 rounded-lg"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <p className="text-sm text-gray-600 mb-4">أدخل كلمة سر بيع الجملة لتتمكن من تطبيق سعر الجملة على المنتجات</p>
+            <input
+              type="password"
+              value={wholesalePasswordInput}
+              onChange={(e) => setWholesalePasswordInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  setPasswordVerifying(true);
+                  if (wholesalePasswordInput && wholesalePasswordInput === wholesaleActualPassword) {
+                    setWholesaleUnlocked(true);
+                    setShowWholesalePassword(false);
+                    setWholesalePasswordInput('');
+                    toast.success('تم تفعيل بيع الجملة');
+                  } else {
+                    toast.error('كلمة السر غير صحيحة');
+                  }
+                  setPasswordVerifying(false);
+                }
+              }}
+              placeholder="كلمة السر"
+              className="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:border-gold-500 focus:ring-2 focus:ring-gold-200"
+              autoFocus
+            />
+            <div className="flex gap-3 mt-6">
+              <button
+                onClick={() => {
+                  setShowWholesalePassword(false);
+                  setWholesalePasswordInput('');
+                }}
+                className="flex-1 py-2.5 border border-gray-300 rounded-lg hover:bg-gray-50"
+              >
+                إلغاء
+              </button>
+              <button
+                onClick={() => {
+                  setPasswordVerifying(true);
+                  if (wholesalePasswordInput && wholesalePasswordInput === wholesaleActualPassword) {
+                    setWholesaleUnlocked(true);
+                    setShowWholesalePassword(false);
+                    setWholesalePasswordInput('');
+                    toast.success('تم تفعيل بيع الجملة');
+                  } else {
+                    toast.error('كلمة السر غير صحيحة');
+                  }
+                  setPasswordVerifying(false);
+                }}
+                disabled={passwordVerifying}
+                className="flex-1 py-2.5 bg-gold-500 hover:bg-gold-600 text-gray-900 font-semibold rounded-lg"
+              >
+                تأكيد
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* New Customer Modal */}
       {showNewCustomer && (

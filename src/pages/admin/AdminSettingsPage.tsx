@@ -40,6 +40,11 @@ const SETTING_LABELS: Record<string, { label: string; description: string; type:
     description: 'تظهر في ذيل كل فاتورة مطبوعة',
     type: 'text',
   },
+  wholesale_password: {
+    label: 'كلمة سر بيع الجملة',
+    description: 'كلمة السر المطلوبة من الموظف لتطبيق سعر الجملة على الفاتورة',
+    type: 'text',
+  },
 };
 
 const AdminSettingsPage: React.FC = () => {
