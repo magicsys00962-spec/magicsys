@@ -5,6 +5,12 @@ import { useAuthStore } from '../../stores/authStore';
 import type { Invoice, DailyExpense } from '../../types';
 import toast from 'react-hot-toast';
 
+interface DailyReturnItem {
+  product_name: string;
+  quantity_returned: number;
+  return_amount: number;
+}
+
 interface DailyReturn {
   id: string;
   invoice_id: string;
@@ -13,6 +19,7 @@ interface DailyReturn {
   created_at: string;
   invoice?: { invoice_number: string };
   employee?: { name: string };
+  return_items?: DailyReturnItem[];
 }
 
 interface DailyReport {
@@ -429,10 +436,21 @@ const DailyClosePage: React.FC = () => {
                   </thead>
                   <tbody className="divide-y divide-gray-100">
                     {report.returns.map((ret: DailyReturn) => (
-                      <tr key={ret.id} className="hover:bg-gray-50">
+                      <tr key={ret.id} className="hover:bg-gray-50 align-top">
                         <td className="px-4 py-3 font-mono text-sm">{ret.invoice?.invoice_number || '-'}</td>
                         <td className="px-4 py-3">{ret.employee?.name || '-'}</td>
-                        <td className="px-4 py-3 text-gray-500 text-xs">{ret.notes || '-'}</td>
+                        <td className="px-4 py-3 text-gray-500 text-xs">
+                          {ret.notes || '-'}
+                          {ret.return_items && ret.return_items.length > 0 && (
+                            <div className="mt-1 space-y-0.5">
+                              {ret.return_items.map((ri, idx) => (
+                                <div key={idx} className="text-xs text-gray-600">
+                                  {ri.product_name} × {ri.quantity_returned} = {Number(ri.return_amount).toFixed(3)} د.أ
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </td>
                         <td className="px-4 py-3 font-semibold text-rose-700">{Number(ret.total_return_amount).toFixed(3)} د.أ</td>
                       </tr>
                     ))}
