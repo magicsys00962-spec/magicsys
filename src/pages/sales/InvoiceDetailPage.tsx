@@ -12,6 +12,8 @@ interface ReturnItemState {
   invoice_item_id: string;
   product_id: string | null;
   product_name: string;
+  sold_quantity: number;
+  already_returned: number;
   max_quantity: number;
   quantity_returned: number;
   unit_price: number;
@@ -92,22 +94,37 @@ const InvoiceDetailPage: React.FC = () => {
     document.title = originalTitle;
   };
 
-  const openReturnModal = () => {
-    setReturnItems(items.map((item) => ({
-      invoice_item_id: item.id,
-      product_id: item.product_id,
-      product_name: item.product_name,
-      max_quantity: item.quantity,
-      quantity_returned: 0,
-      unit_price: Number(item.unit_price),
-      selected: false,
-    })));
+  const openReturnModal = async () => {
+    // Fetch already-returned quantities per invoice item
+    const { data: returnItemsData } = await supabase
+      .from('invoice_return_items')
+      .select('invoice_item_id, quantity_returned')
+      .in('invoice_item_id', items.map((i) => i.id));
+    const returnedMap: Record<string, number> = {};
+    (returnItemsData || []).forEach((ri: any) => {
+      returnedMap[ri.invoice_item_id] = (returnedMap[ri.invoice_item_id] || 0) + Number(ri.quantity_returned);
+    });
+    setReturnItems(items.map((item) => {
+      const alreadyRet = returnedMap[item.id] || 0;
+      const remaining = Math.max(0, item.quantity - alreadyRet);
+      return {
+        invoice_item_id: item.id,
+        product_id: item.product_id,
+        product_name: item.product_name,
+        sold_quantity: item.quantity,
+        already_returned: alreadyRet,
+        max_quantity: remaining,
+        quantity_returned: 0,
+        unit_price: Number(item.unit_price),
+        selected: false,
+      };
+    }));
     setReturnNotes('');
     setShowReturnModal(true);
   };
 
   const handleSelectAll = () => {
-    setReturnItems((prev) => prev.map((item) => ({ ...item, selected: true, quantity_returned: item.max_quantity })));
+    setReturnItems((prev) => prev.map((item) => ({ ...item, selected: item.max_quantity > 0, quantity_returned: item.max_quantity })));
   };
 
   const handleProcessReturn = async () => {
@@ -115,7 +132,7 @@ const InvoiceDetailPage: React.FC = () => {
     if (selectedItems.length === 0) { toast.error('الرجاء تحديد صنف واحد على الأقل'); return; }
     for (const item of selectedItems) {
       if (item.quantity_returned > item.max_quantity) {
-        toast.error(`الكمية المرجعة لـ "${item.product_name}" أكبر من المباعة`);
+        toast.error(`الكمية المرجعة لـ "${item.product_name}" تتجاوز الكمية المتبقية (${item.max_quantity})`);
         return;
       }
     }
@@ -238,7 +255,7 @@ const InvoiceDetailPage: React.FC = () => {
             {/* Center - Logo */}
             <div className="invoice-header-center">
               <div className="invoice-logo-box">
-                <img src="/cllean_logo.png" alt="Logo" className="invoice-logo-img" />
+                <img src="/files_10588150-2026-08-04T01-49-51-182Z-cllean_logo.png" alt="Logo" className="invoice-logo-img" />
               </div>
             </div>
 
@@ -395,17 +412,20 @@ const InvoiceDetailPage: React.FC = () => {
                 <button onClick={handleSelectAll} className="text-sm px-3 py-1 bg-red-50 text-red-700 rounded-lg hover:bg-red-100">إرجاع الكل</button>
               </div>
               <div className="space-y-3">
-                {returnItems.map((item, idx) => (
-                  <div key={item.invoice_item_id} className={clsx('p-4 rounded-lg border transition-colors', item.selected ? 'border-red-300 bg-red-50' : 'border-gray-200')}>
+                {returnItems.map((item, idx) => {
+                  const fullyReturned = item.max_quantity <= 0;
+                  return (
+                  <div key={item.invoice_item_id} className={clsx('p-4 rounded-lg border transition-colors', fullyReturned ? 'border-gray-200 bg-gray-50 opacity-60' : item.selected ? 'border-red-300 bg-red-50' : 'border-gray-200')}>
                     <div className="flex items-center justify-between gap-4">
-                      <label className="flex items-center gap-3 cursor-pointer flex-1">
-                        <input type="checkbox" checked={item.selected} onChange={(e) => { const c = e.target.checked; setReturnItems((p) => p.map((it, i) => i === idx ? { ...it, selected: c, quantity_returned: c ? it.max_quantity : 0 } : it)); }} className="w-4 h-4 text-red-600 rounded" />
+                      <label className={clsx('flex items-center gap-3 flex-1', fullyReturned ? 'cursor-not-allowed' : 'cursor-pointer')}>
+                        <input type="checkbox" checked={item.selected} disabled={fullyReturned} onChange={(e) => { const c = e.target.checked; setReturnItems((p) => p.map((it, i) => i === idx ? { ...it, selected: c, quantity_returned: c ? it.max_quantity : 0 } : it)); }} className="w-4 h-4 text-red-600 rounded" />
                         <div>
                           <p className="font-medium text-gray-800">{item.product_name}</p>
-                          <p className="text-sm text-gray-500">سعر: {item.unit_price.toFixed(3)} | كمية مباعة: {item.max_quantity}</p>
+                          <p className="text-sm text-gray-500">سعر: {item.unit_price.toFixed(3)} | مباع: {item.sold_quantity} | مرتجع: {item.already_returned} | متبقي: {item.max_quantity}</p>
+                          {fullyReturned && <p className="text-xs text-gray-400 mt-1">تم إرجاع كامل الكمية</p>}
                         </div>
                       </label>
-                      {item.selected && (
+                      {item.selected && !fullyReturned && (
                         <div className="flex items-center gap-2">
                           <label className="text-xs text-gray-500">الكمية:</label>
                           <input type="number" value={item.quantity_returned} onChange={(e) => { const v = Math.min(Number(e.target.value), item.max_quantity); setReturnItems((p) => p.map((it, i) => i === idx ? { ...it, quantity_returned: Math.max(0, v) } : it)); }} className="w-20 px-2 py-1 border border-gray-300 rounded text-center" min="0" max={item.max_quantity} />
@@ -416,7 +436,8 @@ const InvoiceDetailPage: React.FC = () => {
                       <p className="mt-2 text-sm font-semibold text-red-600">مبلغ الإرجاع: {(item.quantity_returned * item.unit_price).toFixed(3)} د.أ</p>
                     )}
                   </div>
-                ))}
+                  );
+                })}
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">ملاحظات الإرجاع</label>

@@ -83,7 +83,7 @@ const DailyClosePage: React.FC = () => {
         }),
         supabase
           .from('invoice_returns')
-          .select('*, invoice:invoices(invoice_number), employee:users(name)')
+          .select('*, invoice:invoices(invoice_number), employee:users(name), return_items:invoice_return_items(product_name, quantity_returned, return_amount)')
           .eq('warehouse_id', user.warehouse_id)
           .gte('created_at', dateFrom.toISOString())
           .lte('created_at', dateTo.toISOString()),

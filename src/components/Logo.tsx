@@ -24,7 +24,7 @@ const Logo: React.FC<LogoProps> = ({ variant = 'full', size = 'md', theme = 'dar
       style={{ width: s.img, height: s.img, padding: 2 }}
     >
       <img
-        src="/image.png"
+        src="/files_10588150-2026-08-04T01-49-51-182Z-cllean_logo.png"
         alt="Magic Decoration Logo"
         style={{ width: '100%', height: '100%', objectFit: 'contain' }}
       />
