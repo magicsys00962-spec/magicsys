@@ -127,23 +127,8 @@ export const useCartStore = create<CartState>((set, get) => ({
       if (itemIndex < 0) return state;
 
       const updatedItems = [...state.items];
-      const item = updatedItems[itemIndex];
-
-      // Validate that discounted price doesn't go below minimum
-      const discountedPrice = item.applied_price - discount;
-      if (discountedPrice < item.product.minimum_price) {
-        // Cap discount at minimum price
-        const maxDiscount = item.applied_price - item.product.minimum_price;
-        updatedItems[itemIndex] = {
-          ...item,
-          discount: maxDiscount,
-          discount_note: `تم الوصول للحد الأدنى للسعر`,
-        };
-        return { items: updatedItems };
-      }
-
       updatedItems[itemIndex] = {
-        ...item,
+        ...updatedItems[itemIndex],
         discount,
         discount_note: note,
       };

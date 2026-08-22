@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowRight, Printer, RotateCcw, Download, X } from 'lucide-react';
+import { ArrowRight, Printer, RotateCcw, Download, X, Trash2, Lock, Loader } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useAuthStore, hasPermission } from '../../stores/authStore';
 import type { Invoice, InvoiceItem } from '../../types';
@@ -33,6 +33,9 @@ const InvoiceDetailPage: React.FC = () => {
   const [processingReturn, setProcessingReturn] = useState(false);
   const [existingReturns, setExistingReturns] = useState<any[]>([]);
   const [settings, setSettings] = useState<Record<string, string>>({});
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     if (id) fetchInvoice(id);
@@ -84,8 +87,6 @@ const InvoiceDetailPage: React.FC = () => {
     if (status === 'CREDIT') return 'دائن';
     return 'معلقة';
   };
-
-  const handlePrint = () => { window.print(); };
 
   const handleDownloadPDF = () => {
     const originalTitle = document.title;
@@ -171,6 +172,7 @@ const InvoiceDetailPage: React.FC = () => {
   if (!invoice) return null;
 
   const canReturn = user?.role === 'ADMIN' || hasPermission(user, 'returns');
+  const canDelete = user?.role === 'ADMIN';
   const totalReturns = existingReturns.reduce((s, r) => s + Number(r.total_return_amount), 0);
 
   const MIN_TABLE_ROWS = 12;
@@ -189,6 +191,12 @@ const InvoiceDetailPage: React.FC = () => {
             <button onClick={openReturnModal} className="flex items-center gap-2 px-4 py-2 bg-red-50 hover:bg-red-100 text-red-700 rounded-lg transition-colors">
               <RotateCcw size={18} />
               إرجاع
+            </button>
+          )}
+          {canDelete && (
+            <button onClick={() => setShowDeleteModal(true)} className="flex items-center gap-2 px-4 py-2 bg-red-50 hover:bg-red-100 text-red-700 rounded-lg transition-colors">
+              <Trash2 size={18} />
+              حذف نهائي
             </button>
           )}
           <button onClick={handleDownloadPDF} className="flex items-center gap-2 px-4 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg transition-colors">
@@ -248,7 +256,6 @@ const InvoiceDetailPage: React.FC = () => {
               <h1 className="invoice-title">فاتورة بيع</h1>
               <div className="invoice-meta">
                 <span>الرقم: <strong>{invoice.invoice_number}</strong></span>
-                <span>طريقة الدفع: <strong>{getPaymentMethod(invoice.status)}</strong></span>
               </div>
             </div>
 
@@ -276,12 +283,31 @@ const InvoiceDetailPage: React.FC = () => {
             </div>
           </div>
 
-          {/* === CUSTOMER LINE === */}
+          {/* === CUSTOMER INFO === */}
           <div className="invoice-customer-line">
             <span className="invoice-customer-label">اسم العميل:</span>
             <span className="invoice-customer-name">{invoice.customer?.name || 'زبون عابر'}</span>
             <span className="invoice-customer-underline"></span>
           </div>
+          {invoice.customer && (
+            <div className="invoice-customer-line" style={{ marginTop: '4px' }}>
+              {invoice.customer.phone && (
+                <span style={{ fontSize: '11px', marginLeft: '16px' }}>
+                  <strong>الهاتف:</strong> {invoice.customer.phone}
+                </span>
+              )}
+              {invoice.customer.type && (
+                <span style={{ fontSize: '11px', marginLeft: '16px' }}>
+                  <strong>النوع:</strong> {invoice.customer.type === 'CRAFTSMAN' ? 'صنايعي' : invoice.customer.type === 'COMPANY' ? 'جملة' : 'زبون عابر'}
+                </span>
+              )}
+              {invoice.customer.notes && (
+                <span style={{ fontSize: '11px', marginLeft: '16px' }}>
+                  <strong>ملاحظات:</strong> {invoice.customer.notes}
+                </span>
+              )}
+            </div>
+          )}
 
           {/* === ITEMS TABLE === */}
           <table className="invoice-table">
@@ -453,6 +479,60 @@ const InvoiceDetailPage: React.FC = () => {
             <div className="p-6 border-t border-gray-200 flex justify-end gap-3 sticky bottom-0 bg-white">
               <button onClick={() => setShowReturnModal(false)} className="px-5 py-2.5 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium">إلغاء</button>
               <button onClick={handleProcessReturn} disabled={processingReturn} className="px-5 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium disabled:opacity-50">{processingReturn ? 'جاري المعالجة...' : 'تأكيد الإرجاع'}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Invoice Modal (admin only) */}
+      {showDeleteModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 no-print">
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-md">
+            <div className="p-6 border-b border-gray-200 flex items-center justify-between">
+              <h2 className="text-lg font-bold text-red-700 flex items-center gap-2">
+                <Lock size={20} />
+                حذف الفاتورة نهائياً
+              </h2>
+              <button onClick={() => { setShowDeleteModal(false); setDeletePassword(''); }} className="p-2 hover:bg-gray-100 rounded-lg">
+                <X size={20} />
+              </button>
+            </div>
+            <div className="p-6 space-y-4">
+              <div className="bg-red-50 p-4 rounded-lg">
+                <p className="text-sm text-red-700 font-medium">
+                  تحذير: سيتم حذف الفاتورة رقم <strong>{invoice.invoice_number}</strong> نهائياً من السجلات.
+                </p>
+                <p className="text-xs text-red-600 mt-2">
+                  سيتم إزالة قيمتها من إجمالي المبيعات والأرباح، وإرجاع الكميات للمخزون.
+                </p>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  كلمة مرور المدير <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="password"
+                  value={deletePassword}
+                  onChange={(e) => setDeletePassword(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') handleDeleteInvoice(); }}
+                  placeholder="أدخل كلمة المرور"
+                  className="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:border-red-500 focus:ring-2 focus:ring-red-200"
+                  autoFocus
+                />
+              </div>
+            </div>
+            <div className="p-6 border-t border-gray-200 flex justify-end gap-3">
+              <button onClick={() => { setShowDeleteModal(false); setDeletePassword(''); }} className="px-5 py-2.5 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium">
+                إلغاء
+              </button>
+              <button
+                onClick={handleDeleteInvoice}
+                disabled={deleting}
+                className="px-5 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium disabled:opacity-50 flex items-center gap-2"
+              >
+                {deleting ? <Loader className="animate-spin" size={18} /> : <Trash2 size={18} />}
+                {deleting ? 'جاري الحذف...' : 'حذف نهائي'}
+              </button>
             </div>
           </div>
         </div>

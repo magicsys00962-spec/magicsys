@@ -63,8 +63,8 @@ const NewInvoicePage: React.FC = () => {
   const [wholesaleUnlocked, setWholesaleUnlocked] = useState(false);
   const [showWholesalePassword, setShowWholesalePassword] = useState(false);
   const [wholesalePasswordInput, setWholesalePasswordInput] = useState('');
-  const [wholesaleActualPassword, setWholesaleActualPassword] = useState('');
   const [passwordVerifying, setPasswordVerifying] = useState(false);
+  const [discountInputs, setDiscountInputs] = useState<Record<string, string>>({});
 
   const totals = getTotals();
 
@@ -75,14 +75,6 @@ const NewInvoicePage: React.FC = () => {
   const fetchData = async () => {
     setLoading(true);
     try {
-      // Fetch wholesale password
-      const { data: wpData } = await supabase
-        .from('system_settings')
-        .select('setting_value')
-        .eq('setting_key', 'wholesale_password')
-        .single();
-      setWholesaleActualPassword(wpData?.setting_value || '');
-
       // Fetch warehouses
       const { data: whData } = await supabase
         .from('warehouses')
@@ -592,12 +584,23 @@ const NewInvoicePage: React.FC = () => {
                         <span className="text-sm text-gray-500">خصم:</span>
                         <input
                           type="number"
-                          value={item.discount}
+                          value={discountInputs[item.product.id] !== undefined ? discountInputs[item.product.id] : item.discount}
                           onChange={(e) => {
-                            const discount = Number(e.target.value);
-                            if (discount >= 0) {
+                            const raw = e.target.value;
+                            setDiscountInputs((prev) => ({ ...prev, [item.product.id]: raw }));
+                            const discount = Number(raw);
+                            if (raw === '' || isNaN(discount)) {
+                              updateDiscount(item.product.id, 0, item.discount_note);
+                            } else if (discount >= 0) {
                               updateDiscount(item.product.id, discount, item.discount_note);
                             }
+                          }}
+                          onBlur={() => {
+                            setDiscountInputs((prev) => {
+                              const next = { ...prev };
+                              delete next[item.product.id];
+                              return next;
+                            });
                           }}
                           className="w-20 text-center py-1.5 rounded-lg border border-gray-300"
                           min="0"
@@ -867,16 +870,23 @@ const NewInvoicePage: React.FC = () => {
               type="password"
               value={wholesalePasswordInput}
               onChange={(e) => setWholesalePasswordInput(e.target.value)}
-              onKeyDown={(e) => {
+              onKeyDown={async (e) => {
                 if (e.key === 'Enter') {
                   setPasswordVerifying(true);
-                  if (wholesalePasswordInput && wholesalePasswordInput === wholesaleActualPassword) {
-                    setWholesaleUnlocked(true);
-                    setShowWholesalePassword(false);
-                    setWholesalePasswordInput('');
-                    toast.success('تم تفعيل بيع الجملة');
-                  } else {
-                    toast.error('كلمة السر غير صحيحة');
+                  try {
+                    const { data, error } = await supabase.rpc('verify_wholesale_password', {
+                      p_password: wholesalePasswordInput,
+                    });
+                    if (error || !data?.success) {
+                      toast.error(data?.message || 'كلمة السر غير صحيحة');
+                    } else {
+                      setWholesaleUnlocked(true);
+                      setShowWholesalePassword(false);
+                      setWholesalePasswordInput('');
+                      toast.success('تم تفعيل بيع الجملة');
+                    }
+                  } catch {
+                    toast.error('حدث خطأ');
                   }
                   setPasswordVerifying(false);
                 }
@@ -896,15 +906,22 @@ const NewInvoicePage: React.FC = () => {
                 إلغاء
               </button>
               <button
-                onClick={() => {
+                onClick={async () => {
                   setPasswordVerifying(true);
-                  if (wholesalePasswordInput && wholesalePasswordInput === wholesaleActualPassword) {
-                    setWholesaleUnlocked(true);
-                    setShowWholesalePassword(false);
-                    setWholesalePasswordInput('');
-                    toast.success('تم تفعيل بيع الجملة');
-                  } else {
-                    toast.error('كلمة السر غير صحيحة');
+                  try {
+                    const { data, error } = await supabase.rpc('verify_wholesale_password', {
+                      p_password: wholesalePasswordInput,
+                    });
+                    if (error || !data?.success) {
+                      toast.error(data?.message || 'كلمة السر غير صحيحة');
+                    } else {
+                      setWholesaleUnlocked(true);
+                      setShowWholesalePassword(false);
+                      setWholesalePasswordInput('');
+                      toast.success('تم تفعيل بيع الجملة');
+                    }
+                  } catch {
+                    toast.error('حدث خطأ');
                   }
                   setPasswordVerifying(false);
                 }}

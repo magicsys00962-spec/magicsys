@@ -82,25 +82,35 @@ const AdminSettingsPage: React.FC = () => {
   const handleSave = async () => {
     setSaving(true);
     try {
-      for (const [key, value] of Object.entries(settings)) {
-        const { data: existing } = await supabase
-          .from('system_settings')
-          .select('id')
-          .eq('setting_key', key)
-          .maybeSingle();
-
-        if (existing) {
-          await supabase
-            .from('system_settings')
-            .update({ setting_value: value, updated_at: new Date().toISOString() })
-            .eq('setting_key', key);
-        } else {
-          await supabase
-            .from('system_settings')
-            .insert({ setting_key: key, setting_value: value });
+      const { data: userData } = await supabase.auth.getUser();
+      const userId = (userData?.user as any)?.id;
+      if (!userId) {
+        const storedUser = localStorage.getItem('auth-storage');
+        const parsed = storedUser ? JSON.parse(storedUser) : null;
+        const uid = parsed?.state?.user?.id;
+        if (!uid) {
+          toast.error('لم يتم العثور على المستخدم');
+          return;
         }
+        for (const [key, value] of Object.entries(settings)) {
+          const { error } = await supabase.rpc('update_system_setting', {
+            p_user_id: uid,
+            p_setting_key: key,
+            p_setting_value: value,
+          });
+          if (error) throw error;
+        }
+        toast.success('تم حفظ الإعدادات بنجاح');
+        return;
       }
-
+      for (const [key, value] of Object.entries(settings)) {
+        const { error } = await supabase.rpc('update_system_setting', {
+          p_user_id: userId,
+          p_setting_key: key,
+          p_setting_value: value,
+        });
+        if (error) throw error;
+      }
       toast.success('تم حفظ الإعدادات بنجاح');
     } catch (error: any) {
       toast.error(error.message || 'حدث خطأ أثناء الحفظ');
