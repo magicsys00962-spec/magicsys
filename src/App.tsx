@@ -193,6 +193,7 @@ const App: React.FC = () => {
           <Route path="sales">
             <Route path="new" element={<ProtectedRoute requiredPermission="sales_create"><NewInvoicePage /></ProtectedRoute>} />
             <Route path="invoices" element={<ProtectedRoute requiredPermission="sales"><InvoicesListPage /></ProtectedRoute>} />
+            <Route path="invoices/:id/print" element={<ProtectedRoute requiredPermission="sales"><InvoiceDetailPage /></ProtectedRoute>} />
             <Route path="invoices/:id" element={<ProtectedRoute requiredPermission="sales"><InvoiceDetailPage /></ProtectedRoute>} />
           </Route>
 

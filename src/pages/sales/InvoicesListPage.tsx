@@ -354,7 +354,7 @@ const InvoicesListPage: React.FC = () => {
                           <td className="px-6 py-4">
                             <div className="flex items-center gap-2">
                               <button onClick={() => navigate(`/sales/invoices/${invoice.id}`)} className="p-2 rounded-lg hover:bg-gray-100 text-gray-600" title="عرض"><Eye size={18} /></button>
-                              <button onClick={() => window.open(`/sales/invoices/${invoice.id}/print`, '_blank')} className="p-2 rounded-lg hover:bg-gray-100 text-gray-600" title="طباعة"><Printer size={18} /></button>
+                              <button onClick={() => window.open(`/sales/invoices/${invoice.id}/print?print=1`, '_blank', 'noopener,noreferrer')} className="p-2 rounded-lg hover:bg-gray-100 text-gray-600" title="طباعة"><Printer size={18} /></button>
                             </div>
                           </td>
                         </tr>

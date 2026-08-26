@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Printer, RotateCcw, Download, X, Trash2, Lock, Loader } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useAuthStore, hasPermission } from '../../stores/authStore';
@@ -23,6 +23,8 @@ interface ReturnItemState {
 const InvoiceDetailPage: React.FC = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const printMode = searchParams.get('print') === '1';
   const { user } = useAuthStore();
   const [invoice, setInvoice] = useState<Invoice | null>(null);
   const [items, setItems] = useState<InvoiceItem[]>([]);
@@ -36,11 +38,18 @@ const InvoiceDetailPage: React.FC = () => {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
 
   useEffect(() => {
     if (id) fetchInvoice(id);
     fetchSettings();
   }, [id]);
+
+  useEffect(() => {
+    if (!printMode || loading || !invoice) return;
+    const timer = window.setTimeout(() => window.print(), 250);
+    return () => window.clearTimeout(timer);
+  }, [printMode, loading, invoice]);
 
   const fetchSettings = async () => {
     const { data } = await supabase.from('system_settings').select('*');
@@ -53,6 +62,7 @@ const InvoiceDetailPage: React.FC = () => {
 
   const fetchInvoice = async (invoiceId: string) => {
     setLoading(true);
+    setErrorMessage('');
     try {
       const { data, error } = await supabase
         .from('invoices')
@@ -76,7 +86,7 @@ const InvoiceDetailPage: React.FC = () => {
       setExistingReturns(returnsData || []);
     } catch (error) {
       console.error('Error fetching invoice:', error);
-      navigate('/sales/invoices');
+      setErrorMessage('تعذر تحميل بيانات الفاتورة. تحقق من الاتصال وحاول مرة أخرى.');
     } finally {
       setLoading(false);
     }
@@ -107,8 +117,10 @@ const InvoiceDetailPage: React.FC = () => {
   const handleDownloadPDF = () => {
     const originalTitle = document.title;
     document.title = invoice?.invoice_number || 'invoice';
-    window.print();
-    document.title = originalTitle;
+    window.setTimeout(() => {
+      window.print();
+      document.title = originalTitle;
+    }, 100);
   };
 
   const openReturnModal = async () => {
@@ -185,6 +197,16 @@ const InvoiceDetailPage: React.FC = () => {
   const formatTime = (dateStr: string) => new Date(dateStr).toLocaleTimeString('ar-JO', { hour: '2-digit', minute: '2-digit' });
 
   if (loading) return <div className="flex items-center justify-center h-64"><div className="spinner" /></div>;
+  if (errorMessage) {
+    return (
+      <div className="max-w-xl mx-auto bg-white rounded-xl shadow-card p-8 text-center">
+        <p className="text-red-600 font-semibold">{errorMessage}</p>
+        <button onClick={() => navigate('/sales/invoices')} className="mt-6 px-5 py-2.5 bg-gray-100 hover:bg-gray-200 rounded-lg">
+          العودة للفواتير
+        </button>
+      </div>
+    );
+  }
   if (!invoice) return null;
 
   const canReturn = user?.role === 'ADMIN' || hasPermission(user, 'returns');
@@ -463,7 +485,7 @@ const InvoiceDetailPage: React.FC = () => {
                         <input type="checkbox" checked={item.selected} disabled={fullyReturned} onChange={(e) => { const c = e.target.checked; setReturnItems((p) => p.map((it, i) => i === idx ? { ...it, selected: c, quantity_returned: c ? it.max_quantity : 0 } : it)); }} className="w-4 h-4 text-red-600 rounded" />
                         <div>
                           <p className="font-medium text-gray-800">{item.product_name}</p>
-                          <p className="text-sm text-gray-500">سعر: {item.unit_price.toFixed(3)} | مباع: {item.sold_quantity} | مرتجع: {item.already_returned} | متبقي: {item.max_quantity}</p>
+                          <p className="text-sm text-gray-500">سعر: {Number(item.unit_price).toFixed(3)} | مباع: {item.sold_quantity} | مرتجع: {item.already_returned} | متبقي: {item.max_quantity}</p>
                           {fullyReturned && <p className="text-xs text-gray-400 mt-1">تم إرجاع كامل الكمية</p>}
                         </div>
                       </label>
