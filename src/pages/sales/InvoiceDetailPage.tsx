@@ -82,10 +82,26 @@ const InvoiceDetailPage: React.FC = () => {
     }
   };
 
-  const getPaymentMethod = (status: string) => {
-    if (status === 'PAID') return 'كاش';
-    if (status === 'CREDIT') return 'دائن';
-    return 'معلقة';
+  const handlePrint = () => { window.print(); };
+
+  const handleDeleteInvoice = async () => {
+    if (!deletePassword) { toast.error('الرجاء إدخال كلمة المرور'); return; }
+    setDeleting(true);
+    try {
+      const { data, error } = await supabase.rpc('delete_invoice_permanently', {
+        p_admin_id: user?.id,
+        p_admin_password: deletePassword,
+        p_invoice_id: id,
+      });
+      if (error) throw error;
+      if (!data?.success) throw new Error(data?.message || 'حدث خطأ');
+      toast.success('تم حذف الفاتورة نهائياً');
+      navigate('/sales/invoices');
+    } catch (error: any) {
+      toast.error(error.message || 'حدث خطأ أثناء الحذف');
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const handleDownloadPDF = () => {
@@ -262,7 +278,7 @@ const InvoiceDetailPage: React.FC = () => {
             {/* Center - Logo */}
             <div className="invoice-header-center">
               <div className="invoice-logo-box">
-                <img src="/files_10588150-2026-08-04T01-49-51-182Z-cllean_logo.png" alt="Logo" className="invoice-logo-img" />
+                <img src="/MAGIC_202.jpg" alt="MAGIC Decoration & More" className="invoice-logo-img" />
               </div>
             </div>
 
